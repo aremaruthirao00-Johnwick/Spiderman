@@ -1,0 +1,35 @@
+{
+  "name": "kestrel-swing",
+  "version": "1.0.0",
+  "description": "An original 3D cel-shaded rooftop-swinging superhero simulation game packaged as an embeddable TypeScript + Three.js plugin.",
+  "type": "module",
+  "main": "./dist/lib/kestrel-swing.umd.cjs",
+  "module": "./dist/lib/kestrel-swing.js",
+  "types": "./dist/lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/lib/index.d.ts",
+      "import": "./dist/lib/kestrel-swing.js",
+      "require": "./dist/lib/kestrel-swing.umd.cjs"
+    },
+    "./style.css": "./dist/lib/style.css"
+  },
+  "files": [
+    "dist/lib"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11"
+  }
+}
