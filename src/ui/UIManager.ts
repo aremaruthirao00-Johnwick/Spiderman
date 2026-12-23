@@ -25,11 +25,10 @@ export interface UICallbacks {
 
 const EMBLEM_SVG = `
 <svg class="ks-emblem" viewBox="0 0 64 64" aria-hidden="true">
-  <rect x="2" y="2" width="60" height="60" rx="12" fill="#0F3D5E" stroke="#131B2B" stroke-width="4"/>
-  <path d="M32 10L42 32L32 54L22 32Z" fill="#F6F2E8" stroke="#131B2B" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M6 21L26 31L11 40Z" fill="#F2A900" stroke="#131B2B" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M58 21L38 31L53 40Z" fill="#E85D2A" stroke="#131B2B" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M32 20L36 32L32 44L28 32Z" fill="#0F3D5E"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#B91620" stroke="rgba(255,255,255,0.28)" stroke-width="2.5"/>
+  <ellipse cx="32" cy="24" rx="4.5" ry="6" fill="#FFFFFF"/>
+  <ellipse cx="32" cy="38" rx="6.5" ry="11.5" fill="#FFFFFF"/>
+  <path d="M28 24L14 10M27 29L10 22M27 35L12 49M28 40L18 56M36 24L50 10M37 29L54 22M37 35L52 49M36 40L46 56" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
 </svg>`;
 
 function formatClock(sec: number): string {
@@ -98,13 +97,13 @@ export class UIManager {
         <div class="ks-brand-row">
           ${EMBLEM_SVG}
           <div>
-            <span class="ks-kicker">Sunbay Harbour · 3D Plugin</span>
-            <div class="ks-subtitle">SKYLINE SWING</div>
+            <span class="ks-kicker">Sunbay Harbour · 3D Web Plugin</span>
+            <div class="ks-subtitle">Skyline Swing</div>
           </div>
         </div>
-        <h1 class="ks-title">KESTREL</h1>
+        <h1 class="ks-title">SPIDER-MAN</h1>
         <p class="ks-menu-desc">
-          Click or tap any lit glass tower to fire your grapple line and carve across Sunbay Harbour toward the Helios Twin Spire.
+          Click or tap any highlighted glass skyscraper to fire a web-line and swing across Sunbay Harbour toward the Helios Twin Spire.
         </p>
         <div class="ks-menu-actions">
           <button type="button" class="ks-btn ks-btn-primary" data-action="start-roam">Free Roam</button>

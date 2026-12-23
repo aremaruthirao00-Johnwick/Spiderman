@@ -18,6 +18,7 @@ import type {
   GameSnapshot,
   GraphicsQuality,
 } from '../types';
+import { createSunlitEnvironment } from './Environment';
 import { disposeToonCaches } from './toon';
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -83,9 +84,10 @@ export class GameEngine implements GameInstance {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.rootEl.appendChild(this.renderer.domElement);
 
-    // Scene & Sunlit Haze Atmosphere
+    // Scene & Sunlit Haze Atmosphere + Procedural Reflection Map
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0xd8e8ea, 230, 700);
+    this.scene.fog = new THREE.Fog(0xd8e8ea, 240, 720);
+    this.scene.environment = createSunlitEnvironment(this.renderer);
 
     // Warm golden sunlit lighting rig
     const hemi = new THREE.HemisphereLight(0xd9f2ff, 0x8fa899, 0.96);

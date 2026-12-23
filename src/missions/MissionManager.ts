@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { addHullOutline, INK_COLOR } from '../core/toon';
 import type { BuildingInfo, CheckpointEvent, GameMode, GameResults } from '../types';
 
 const BEST_SCORE_KEY = 'kestrel-swing-best-score-v1';
@@ -80,12 +79,17 @@ export class MissionManager {
     this.ringInner.position.y = 1.15;
     this.beaconGroup.add(this.ringInner);
 
-    // Bobbing comic diamond chevron hovering above rooftop
-    const chevMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
-    this.chevron = new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 0), chevMat);
+    // Glowing metallic gold diamond hovering above target rooftop
+    const chevMat = new THREE.MeshStandardMaterial({
+      color: 0xffd24c,
+      emissive: new THREE.Color(0xf2a900),
+      emissiveIntensity: 0.6,
+      metalness: 0.7,
+      roughness: 0.2,
+    });
+    this.chevron = new THREE.Mesh(new THREE.OctahedronGeometry(2.4, 0), chevMat);
     this.chevron.scale.set(0.8, 1.4, 0.8);
     this.chevron.position.y = 14;
-    addHullOutline(this.chevron, 1.14, INK_COLOR);
     this.beaconGroup.add(this.chevron);
 
     this.beaconGroup.visible = false;

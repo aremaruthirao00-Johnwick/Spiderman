@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { addEdgeInk, createSeededRandom, getToonRamp3, getToonRamp4 } from '../core/toon';
+import { createSeededRandom } from '../core/toon';
 import type { BuildingInfo } from '../types';
 import { createTextureBundle, FACADE_PALETTES, type TextureBundle } from './FacadeTextures';
 import { buildHeliosTwinSpire } from './LandmarkTower';
@@ -38,18 +38,17 @@ export function buildCity(): CityResult {
   const group = new THREE.Group();
   const textures: TextureBundle = createTextureBundle();
   const rand = createSeededRandom(20261223);
-  const ramp3 = getToonRamp3();
-  const ramp4 = getToonRamp4();
 
-  // 1. Sky dome, golden sunlight disc & wispy clouds
+  // 1. Sky dome, golden sunlight disc & drifting clouds
   const sky: SkyResult = buildSkyAndClouds();
   group.add(sky.group);
 
-  // 2. Ground landmass slab with crisp road/sidewalk texture
-  const landMat = new THREE.MeshToonMaterial({
+  // 2. Ground landmass slab with realistic asphalt road/sidewalk texture
+  const landMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.road,
-    gradientMap: ramp4,
+    roughness: 0.88,
+    metalness: 0.04,
   });
   const landMesh = new THREE.Mesh(new THREE.BoxGeometry(265, 3.0, 430), landMat);
   landMesh.position.set(-66, -1.5, 0);
@@ -57,16 +56,21 @@ export function buildCity(): CityResult {
   group.add(landMesh);
 
   // 3. Waterfront bay, seawall, piers & animated boats
-  const waterfront: WaterfrontResult = buildWaterfront(textures.water);
+  const waterfront: WaterfrontResult = buildWaterfront(textures.water, textures.waterBump);
   group.add(waterfront.group);
 
-  // 4. Golden Landmark Tower: Helios Twin Spire (waterfront focal point!)
+  // 4. Golden Landmark Tower: Helios Twin Spire
   const landmarkX = 24;
   const landmarkZ = -10;
-  const landmark = buildHeliosTwinSpire(landmarkX, landmarkZ, textures.goldFacade);
+  const landmark = buildHeliosTwinSpire(
+    landmarkX,
+    landmarkZ,
+    textures.goldFacade,
+    textures.goldRoughness,
+  );
   group.add(landmark.group);
 
-  // 5. Park zones (waterfront emerald gardens & midtown plaza)
+  // 5. Park zones
   const parkZones: ParkZone[] = [
     { x: 35, z: 92, w: 38, d: 44 },
     { x: 35, z: -102, w: 36, d: 40 },
@@ -75,32 +79,42 @@ export function buildCity(): CityResult {
   ];
   group.add(buildParksAndProps(parkZones));
 
-  // Shared materials for modern glass skyline
+  // Shared PBR materials for realistic reflective glass skyline
   const facadeMats = textures.facades.map(
     (tex) =>
-      new THREE.MeshToonMaterial({
+      new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: tex,
-        gradientMap: ramp4,
+        roughnessMap: textures.facadeRoughness,
+        roughness: 0.25,
+        metalness: 0.65,
+        envMapIntensity: 1.25,
       }),
   );
-  const roofMat = new THREE.MeshToonMaterial({
-    color: 0xd8dde2,
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0xc2c8ce,
     map: textures.roof,
-    gradientMap: ramp4,
+    roughness: 0.82,
+    metalness: 0.08,
   });
-  const helipadMat = new THREE.MeshToonMaterial({
+  const helipadMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.helipad,
-    gradientMap: ramp4,
+    roughness: 0.78,
+    metalness: 0.1,
   });
-  const mechanicalMat = new THREE.MeshToonMaterial({
-    color: 0x9aa6b0,
-    gradientMap: ramp3,
+  const mechanicalMat = new THREE.MeshStandardMaterial({
+    color: 0x828d96,
+    roughness: 0.62,
+    metalness: 0.32,
   });
-  const glassCrownMat = new THREE.MeshToonMaterial({
-    color: 0x8cc3d6,
-    gradientMap: ramp4,
+  const glassCrownMat = new THREE.MeshPhysicalMaterial({
+    color: 0x7cb4c9,
+    roughness: 0.14,
+    metalness: 0.55,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 1.4,
   });
 
   const buildings: BuildingInfo[] = [...landmark.buildings];
@@ -112,7 +126,6 @@ export function buildCity(): CityResult {
     buildingMap.set(b.id, b);
   }
 
-  // City blocks grid — dense modern skyline framing the Helios Twin Spire
   const colXs = [-164, -126, -88, -50, -14, 24];
   const rowZs = [-172, -134, -96, -58, -20, 18, 56, 94, 132, 170];
 
@@ -130,8 +143,6 @@ export function buildCity(): CityResult {
       const gz = rowZs[ri] + (rand() - 0.5) * 6;
 
       if (isBlockedByLandmark(gx, gz) || isBlockedByPark(gx, gz)) continue;
-
-      // Occasional open boulevard breathing gap
       if (ci === 1 && ri === 5) continue;
 
       buildingCounter++;
@@ -146,7 +157,6 @@ export function buildCity(): CityResult {
             ? 'downtown'
             : 'midtown';
 
-      // Tall dramatic skyline tapering gently away from core & near waterfront
       const baseW = 14 + rand() * 11;
       const baseD = 14 + rand() * 11;
       let height = 28 + rand() * 44;
@@ -161,7 +171,6 @@ export function buildCity(): CityResult {
       const towerGroup = new THREE.Group();
       towerGroup.position.set(gx, 0, gz);
 
-      // Base tower shaft
       const archStyle = buildingCounter % 5;
       const meshIds: number[] = [];
 
@@ -169,7 +178,7 @@ export function buildCity(): CityResult {
       const boxMats = [mat, mat, topRoofMat, roofMat, mat, mat];
       const mainGeo =
         archStyle === 4
-          ? new THREE.CylinderGeometry(baseW * 0.46, baseW * 0.54, height, 10)
+          ? new THREE.CylinderGeometry(baseW * 0.46, baseW * 0.54, height, 16)
           : new THREE.BoxGeometry(baseW, height, baseD);
 
       const mainMesh =
@@ -177,14 +186,12 @@ export function buildCity(): CityResult {
       mainMesh.position.y = height / 2;
       mainMesh.castShadow = true;
       mainMesh.receiveShadow = true;
-      addEdgeInk(mainMesh, 24, 0.46);
       towerGroup.add(mainMesh);
       meshIds.push(mainMesh.id);
       raycastMeshes.push(mainMesh);
 
       let roofY = height;
 
-      // Stepped architectural crown setbacks for realistic skyline variety
       if (archStyle === 0 && height > 44) {
         const crownH = 10 + rand() * 9;
         const crown = new THREE.Mesh(
@@ -194,14 +201,12 @@ export function buildCity(): CityResult {
         crown.position.y = height + crownH / 2;
         crown.castShadow = true;
         crown.receiveShadow = true;
-        addEdgeInk(crown, 24, 0.46);
         towerGroup.add(crown);
         crown.userData.buildingId = `bldg-${buildingCounter}`;
         meshIds.push(crown.id);
         raycastMeshes.push(crown);
         roofY += crownH;
       } else if (archStyle === 1 && height > 38) {
-        // Glass pyramid/sloped observation cap
         const capH = 9 + rand() * 6;
         const cap = new THREE.Mesh(
           new THREE.ConeGeometry(Math.min(baseW, baseD) * 0.58, capH, 4),
@@ -210,44 +215,37 @@ export function buildCity(): CityResult {
         cap.rotation.y = Math.PI / 4;
         cap.position.y = height + capH / 2;
         cap.castShadow = true;
-        addEdgeInk(cap, 24, 0.46);
         towerGroup.add(cap);
-        roofY += capH * 0.4; // landable ledge just below tip
+        roofY += capH * 0.4;
       } else if (archStyle === 2) {
-        // Crisp parapet rim + penthouse mechanical box
         const box = new THREE.Mesh(
           new THREE.BoxGeometry(baseW * 0.36, 4.2, baseD * 0.34),
           mechanicalMat,
         );
         box.position.set(baseW * 0.16, height + 2.1, -baseD * 0.14);
         box.castShadow = true;
-        addEdgeInk(box, 24, 0.42);
         towerGroup.add(box);
         if (rand() > 0.4) {
-          const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 16, 6), mechanicalMat);
+          const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 16, 8), mechanicalMat);
           spire.position.set(baseW * 0.16, height + 12, -baseD * 0.14);
           towerGroup.add(spire);
         }
       } else if (archStyle === 4) {
-        // Cylindrical glass cap
         const disk = new THREE.Mesh(
-          new THREE.CylinderGeometry(baseW * 0.42, baseW * 0.42, 2.2, 12),
+          new THREE.CylinderGeometry(baseW * 0.42, baseW * 0.42, 2.2, 16),
           roofMat,
         );
         disk.position.y = height + 1.1;
-        addEdgeInk(disk, 24, 0.45);
         towerGroup.add(disk);
         roofY += 2.2;
       }
 
-      // Rooftop rim parapet highlight for subtle depth
       if (archStyle !== 4 && archStyle !== 1) {
         const parapet = new THREE.Mesh(
           new THREE.BoxGeometry(baseW + 0.5, 0.9, baseD + 0.5),
           mechanicalMat,
         );
         parapet.position.y = height + 0.3;
-        addEdgeInk(parapet, 30, 0.35);
         towerGroup.add(parapet);
       }
 

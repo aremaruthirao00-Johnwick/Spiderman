@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { addEdgeInk, createSeededRandom, getToonRamp3 } from '../core/toon';
+import { createSeededRandom } from '../core/toon';
 
 export interface ParkZone {
   x: number;
@@ -10,13 +10,16 @@ export interface ParkZone {
 
 export function buildParksAndProps(parkZones: ParkZone[]): THREE.Group {
   const group = new THREE.Group();
-  const ramp = getToonRamp3();
   const rand = createSeededRandom(9081);
 
-  const lawnMat = new THREE.MeshToonMaterial({ color: 0x4b944f, gradientMap: ramp });
-  const pathMat = new THREE.MeshToonMaterial({ color: 0xe6dcc5, gradientMap: ramp });
-  const waterFountainMat = new THREE.MeshToonMaterial({ color: 0x58bac8, gradientMap: ramp });
-  const stoneMat = new THREE.MeshToonMaterial({ color: 0xd8d3c8, gradientMap: ramp });
+  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x3b7b40, roughness: 0.92, metalness: 0.0 });
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0xd5ccb8, roughness: 0.85, metalness: 0.02 });
+  const waterFountainMat = new THREE.MeshStandardMaterial({
+    color: 0x3d9fb0,
+    roughness: 0.15,
+    metalness: 0.25,
+  });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc8c3b8, roughness: 0.8, metalness: 0.05 });
 
   const treePositions: Array<{ x: number; z: number; scale: number; tint: number }> = [];
 
@@ -24,10 +27,8 @@ export function buildParksAndProps(parkZones: ParkZone[]): THREE.Group {
     const lawn = new THREE.Mesh(new THREE.BoxGeometry(zone.w, 0.35, zone.d), lawnMat);
     lawn.position.set(zone.x, 0.17, zone.z);
     lawn.receiveShadow = true;
-    addEdgeInk(lawn, 35, 0.25);
     group.add(lawn);
 
-    // Cross walkway path
     const pathA = new THREE.Mesh(new THREE.BoxGeometry(zone.w * 0.94, 0.38, 3.4), pathMat);
     pathA.position.set(zone.x, 0.18, zone.z);
     pathA.receiveShadow = true;
@@ -38,24 +39,21 @@ export function buildParksAndProps(parkZones: ParkZone[]): THREE.Group {
     pathB.receiveShadow = true;
     group.add(pathB);
 
-    // Central fountain on larger parks
     if (zone.w >= 26 && zone.d >= 26) {
-      const basin = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.1, 1.0, 18), stoneMat);
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.1, 1.0, 24), stoneMat);
       basin.position.set(zone.x, 0.6, zone.z);
       basin.receiveShadow = true;
-      addEdgeInk(basin, 26, 0.4);
       group.add(basin);
 
-      const pool = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 0.95, 18), waterFountainMat);
+      const pool = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 0.95, 24), waterFountainMat);
       pool.position.set(zone.x, 0.72, zone.z);
       group.add(pool);
 
-      const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.85, 2.8, 10), stoneMat);
+      const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.85, 2.8, 12), stoneMat);
       spout.position.set(zone.x, 1.5, zone.z);
       group.add(spout);
     }
 
-    // Scatter trees in quadrants avoiding central fountain/path
     const count = Math.max(10, Math.floor((zone.w * zone.d) / 58));
     for (let i = 0; i < count; i++) {
       const tx = zone.x + (rand() - 0.5) * (zone.w - 4);
@@ -71,9 +69,8 @@ export function buildParksAndProps(parkZones: ParkZone[]): THREE.Group {
     }
   }
 
-  // Waterfront promenade boulevard trees
   for (let z = -180; z <= 180; z += 18) {
-    if (Math.abs(z + 10) < 32) continue; // Keep landmark plaza clear
+    if (Math.abs(z + 10) < 32) continue;
     treePositions.push({
       x: 59.5,
       z,
@@ -82,11 +79,10 @@ export function buildParksAndProps(parkZones: ParkZone[]): THREE.Group {
     });
   }
 
-  // Instanced cel-shaded trunks and canopies (super fast 3 draw calls total!)
-  const trunkGeo = new THREE.CylinderGeometry(0.32, 0.45, 2.8, 6);
-  const trunkMat = new THREE.MeshToonMaterial({ color: 0x6c4c34, gradientMap: ramp });
-  const canopyGeo = new THREE.DodecahedronGeometry(2.1, 0);
-  const canopyMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp });
+  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 2.8, 8);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92 });
+  const canopyGeo = new THREE.IcosahedronGeometry(2.1, 1);
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0 });
 
   const count = treePositions.length;
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
@@ -95,11 +91,10 @@ export function buildParksAndProps(parkZones: ParkZone[]): THREE.Group {
   trunks.castShadow = true;
   canopiesA.castShadow = true;
   canopiesA.receiveShadow = true;
-  canopiesB.castShadow = false;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  const greens = [0x3c8642, 0x4fa24e, 0x68ab48, 0x2f7443];
+  const greens = [0x2e6d36, 0x3f8442, 0x538c3c, 0x265e36];
 
   for (let i = 0; i < count; i++) {
     const t = treePositions[i];

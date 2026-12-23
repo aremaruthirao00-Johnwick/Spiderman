@@ -1,95 +1,239 @@
 import * as THREE from 'three';
-import { addHullOutline, getToonRamp3, INK_COLOR } from '../core/toon';
 
 export type HeroAnimState = 'idle' | 'launch' | 'swing' | 'flight' | 'land';
 
-function makeEmblemTexture(): THREE.CanvasTexture {
-  const s = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = s;
-  canvas.height = s;
-  const ctx = canvas.getContext('2d')!;
-
-  // Cloud-ivory chest panel background
-  ctx.fillStyle = '#f6f2e8';
-  ctx.fillRect(0, 0, s, s);
-
-  // Subtle teal side armor chevrons
-  ctx.fillStyle = '#0f3d5e';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(54, 0);
-  ctx.lineTo(24, s);
-  ctx.lineTo(0, s);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(s, 0);
-  ctx.lineTo(s - 54, 0);
-  ctx.lineTo(s - 24, s);
-  ctx.lineTo(s, s);
-  ctx.closePath();
-  ctx.fill();
-
-  // Original KESTREL emblem: twin swept solar wings + central compass diamond
-  ctx.lineWidth = 8;
-  ctx.strokeStyle = '#131b2b';
-  ctx.lineJoin = 'round';
-
-  // Left gold wing
-  ctx.fillStyle = '#f2a900';
-  ctx.beginPath();
-  ctx.moveTo(122, 118);
-  ctx.lineTo(26, 72);
-  ctx.lineTo(58, 128);
-  ctx.lineTo(36, 152);
-  ctx.lineTo(122, 146);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Right coral-ember wing
-  ctx.fillStyle = '#e85d2a';
-  ctx.beginPath();
-  ctx.moveTo(134, 118);
-  ctx.lineTo(230, 72);
-  ctx.lineTo(198, 128);
-  ctx.lineTo(220, 152);
-  ctx.lineTo(134, 146);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Central compass diamond core
-  ctx.fillStyle = '#0f3d5e';
-  ctx.beginPath();
-  ctx.moveTo(128, 52);
-  ctx.lineTo(156, 124);
-  ctx.lineTo(128, 198);
-  ctx.lineTo(100, 124);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Inner bright solar spark
-  ctx.fillStyle = '#fff1b8';
-  ctx.beginPath();
-  ctx.moveTo(128, 86);
-  ctx.lineTo(140, 124);
-  ctx.lineTo(128, 160);
-  ctx.lineTo(116, 124);
-  ctx.closePath();
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+interface SuitTextures {
+  torsoMap: THREE.CanvasTexture;
+  torsoBump: THREE.CanvasTexture;
+  maskMap: THREE.CanvasTexture;
+  limbRedMap: THREE.CanvasTexture;
+  limbBlueMap: THREE.CanvasTexture;
+  weaveBump: THREE.CanvasTexture;
+  dispose: () => void;
 }
 
-interface ScarfRibbon {
-  segments: THREE.Mesh[];
-  points: THREE.Vector3[];
+/** Draw subtle micro-weave + crisp webbing lines onto a canvas. */
+function drawWeaveAndWebs(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  drawWebs: boolean,
+): void {
+  // Subtle micro-carbon athletic fabric grain
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+  for (let y = 0; y < h; y += 6) {
+    for (let x = (y % 12 === 0 ? 0 : 3); x < w; x += 6) {
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  if (!drawWebs) return;
+
+  ctx.strokeStyle = 'rgba(15, 18, 26, 0.72)';
+  ctx.lineWidth = 2.0;
+  // Vertical ribs
+  const cols = 10;
+  for (let i = 0; i <= cols; i++) {
+    const x = (i / cols) * w;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  // Curved web rungs
+  const rows = 12;
+  for (let r = 1; r < rows; r++) {
+    const y = (r / rows) * h;
+    for (let c = 0; c < cols; c++) {
+      const x0 = (c / cols) * w;
+      const x1 = ((c + 1) / cols) * w;
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.quadraticCurveTo((x0 + x1) * 0.5, y + 6, x1, y);
+      ctx.stroke();
+    }
+  }
+}
+
+/** Draw the iconic sleek white spider emblem (Advanced Suit inspired). */
+function drawWhiteSpiderEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale: number): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  // Crisp subtle dark drop shadow for depth against crimson & navy
+  ctx.fillStyle = 'rgba(10, 14, 22, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(2, 16, 12, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#f8f9fc';
+  ctx.strokeStyle = '#f8f9fc';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Cephalothorax & elongated abdomen
+  ctx.beginPath();
+  ctx.ellipse(0, -14, 7.5, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, 14, 11, 21, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4 upper-swept legs + 4 long lower-swept legs (like the reference suit)
+  const legs: Array<[number, number, number, number, number, number]> = [
+    [-6, -12, -26, -34, -44, -68],
+    [-8, -6, -34, -20, -56, -40],
+    [-8, 2, -32, 22, -52, 54],
+    [-6, 10, -24, 34, -36, 72],
+    [6, -12, 26, -34, 44, -68],
+    [8, -6, 34, -20, 56, -40],
+    [8, 2, 32, 22, 52, 54],
+    [6, 10, 24, 34, 36, 72],
+  ];
+
+  ctx.lineWidth = 6.2;
+  for (const [x0, y0, x1, y1, x2, y2] of legs) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function createSuitTextures(): SuitTextures {
+  // 1. Torso diffuse (front & back wrap)
+  const tCanvas = document.createElement('canvas');
+  tCanvas.width = 512;
+  tCanvas.height = 512;
+  const tCtx = tCanvas.getContext('2d')!;
+
+  // Deep navy tactical base on sides & lower torso
+  tCtx.fillStyle = '#132a4f';
+  tCtx.fillRect(0, 0, 512, 512);
+
+  // Crimson chest & upper back panels
+  const redGrad = tCtx.createLinearGradient(0, 0, 0, 340);
+  redGrad.addColorStop(0, '#c81c24');
+  redGrad.addColorStop(1, '#9e131b');
+  tCtx.fillStyle = redGrad;
+
+  // Front chest diamond/V-panel (centered at u=0.5 -> x=256)
+  tCtx.beginPath();
+  tCtx.moveTo(156, 0);
+  tCtx.lineTo(356, 0);
+  tCtx.lineTo(324, 290);
+  tCtx.lineTo(256, 360);
+  tCtx.lineTo(188, 290);
+  tCtx.closePath();
+  tCtx.fill();
+
+  // Back panel (around u=0 & u=1 -> edges)
+  tCtx.fillRect(0, 0, 82, 310);
+  tCtx.fillRect(430, 0, 82, 310);
+
+  // Crimson belt band accent
+  tCtx.fillStyle = '#b91820';
+  tCtx.fillRect(0, 392, 512, 26);
+
+  drawWeaveAndWebs(tCtx, 512, 512, true);
+
+  // White spider emblem on chest (x=256) and back (x=0 / 512)
+  drawWhiteSpiderEmblem(tCtx, 256, 175, 1.35);
+  drawWhiteSpiderEmblem(tCtx, 0, 170, 1.15);
+  drawWhiteSpiderEmblem(tCtx, 512, 170, 1.15);
+
+  const torsoMap = new THREE.CanvasTexture(tCanvas);
+  torsoMap.colorSpace = THREE.SRGBColorSpace;
+  torsoMap.wrapS = THREE.RepeatWrapping;
+
+  // 2. Torso bump map (raised webbing + emblem)
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = 512;
+  bCanvas.height = 512;
+  const bCtx = bCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#707070';
+  bCtx.fillRect(0, 0, 512, 512);
+  drawWeaveAndWebs(bCtx, 512, 512, true);
+  drawWhiteSpiderEmblem(bCtx, 256, 175, 1.35);
+  const torsoBump = new THREE.CanvasTexture(bCanvas);
+  torsoBump.wrapS = THREE.RepeatWrapping;
+
+  // 3. Mask texture (crimson with radial webbing)
+  const mCanvas = document.createElement('canvas');
+  mCanvas.width = 512;
+  mCanvas.height = 512;
+  const mCtx = mCanvas.getContext('2d')!;
+  mCtx.fillStyle = '#c41a22';
+  mCtx.fillRect(0, 0, 512, 512);
+  drawWeaveAndWebs(mCtx, 512, 512, true);
+  const maskMap = new THREE.CanvasTexture(mCanvas);
+  maskMap.colorSpace = THREE.SRGBColorSpace;
+  maskMap.wrapS = THREE.RepeatWrapping;
+
+  // 4. Red webbed limb texture
+  const lrCanvas = document.createElement('canvas');
+  lrCanvas.width = 256;
+  lrCanvas.height = 256;
+  const lrCtx = lrCanvas.getContext('2d')!;
+  lrCtx.fillStyle = '#bc1921';
+  lrCtx.fillRect(0, 0, 256, 256);
+  drawWeaveAndWebs(lrCtx, 256, 256, true);
+  const limbRedMap = new THREE.CanvasTexture(lrCanvas);
+  limbRedMap.colorSpace = THREE.SRGBColorSpace;
+
+  // 5. Navy paneled limb texture
+  const lbCanvas = document.createElement('canvas');
+  lbCanvas.width = 256;
+  lbCanvas.height = 256;
+  const lbCtx = lbCanvas.getContext('2d')!;
+  lbCtx.fillStyle = '#132b50';
+  lbCtx.fillRect(0, 0, 256, 256);
+  drawWeaveAndWebs(lbCtx, 256, 256, false);
+  const limbBlueMap = new THREE.CanvasTexture(lbCanvas);
+  limbBlueMap.colorSpace = THREE.SRGBColorSpace;
+
+  // 6. Micro-weave bump map
+  const wCanvas = document.createElement('canvas');
+  wCanvas.width = 256;
+  wCanvas.height = 256;
+  const wCtx = wCanvas.getContext('2d')!;
+  wCtx.fillStyle = '#808080';
+  wCtx.fillRect(0, 0, 256, 256);
+  drawWeaveAndWebs(wCtx, 256, 256, true);
+  const weaveBump = new THREE.CanvasTexture(wCanvas);
+
+  return {
+    torsoMap,
+    torsoBump,
+    maskMap,
+    limbRedMap,
+    limbBlueMap,
+    weaveBump,
+    dispose: () => {
+      torsoMap.dispose();
+      torsoBump.dispose();
+      maskMap.dispose();
+      limbRedMap.dispose();
+      limbBlueMap.dispose();
+      weaveBump.dispose();
+    },
+  };
+}
+
+/** Smooth sculpted athletic lathe profile for human torso, limbs, and calves. */
+function createSculptedProfile(
+  height: number,
+  radii: Array<[number, number]>,
+  segments = 16,
+): THREE.LatheGeometry {
+  const pts = radii.map(([t, r]) => new THREE.Vector2(r, t * height));
+  const geo = new THREE.LatheGeometry(pts, segments);
+  geo.translate(0, -height / 2, 0);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export class HeroRig {
@@ -107,250 +251,300 @@ export class HeroRig {
   private readonly rightLegPivot = new THREE.Group();
   private readonly leftShinPivot = new THREE.Group();
   private readonly rightShinPivot = new THREE.Group();
-  private readonly wristEmitter: THREE.Mesh;
+  private readonly rightHand: THREE.Mesh;
 
-  private readonly ribbons: ScarfRibbon[] = [];
   private readonly landingRing: THREE.Mesh;
   private readonly landingRingMat: THREE.MeshBasicMaterial;
   private landingRingAge = 10;
 
-  private readonly emblemTex: THREE.CanvasTexture;
+  private readonly suitTextures: SuitTextures;
   private stateTime = 0;
   private currentState: HeroAnimState = 'idle';
   private flipAngle = 0;
 
   constructor() {
-    const ramp = getToonRamp3();
-    this.emblemTex = makeEmblemTexture();
+    this.suitTextures = createSuitTextures();
 
-    const tealMat = new THREE.MeshToonMaterial({ color: 0x0f3d5e, gradientMap: ramp });
-    const ivoryMat = new THREE.MeshToonMaterial({ color: 0xf6f2e8, gradientMap: ramp });
-    const goldMat = new THREE.MeshToonMaterial({ color: 0xf2a900, gradientMap: ramp });
-    const coralMat = new THREE.MeshToonMaterial({ color: 0xe85d2a, gradientMap: ramp });
-    const visorMat = new THREE.MeshBasicMaterial({ color: 0xffd268 });
-    const chestMat = new THREE.MeshToonMaterial({
+    const torsoMat = new THREE.MeshStandardMaterial({
+      map: this.suitTextures.torsoMap,
+      bumpMap: this.suitTextures.torsoBump,
+      bumpScale: 0.04,
+      roughness: 0.56,
+      metalness: 0.08,
+    });
+    const maskMat = new THREE.MeshStandardMaterial({
+      map: this.suitTextures.maskMap,
+      bumpMap: this.suitTextures.weaveBump,
+      bumpScale: 0.035,
+      roughness: 0.54,
+      metalness: 0.08,
+    });
+    const redMat = new THREE.MeshStandardMaterial({
+      map: this.suitTextures.limbRedMap,
+      bumpMap: this.suitTextures.weaveBump,
+      bumpScale: 0.03,
+      roughness: 0.55,
+      metalness: 0.08,
+    });
+    const blueMat = new THREE.MeshStandardMaterial({
+      map: this.suitTextures.limbBlueMap,
+      bumpMap: this.suitTextures.weaveBump,
+      bumpScale: 0.02,
+      roughness: 0.62,
+      metalness: 0.06,
+    });
+    const whiteArmorMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf7f8fb,
+      roughness: 0.25,
+      metalness: 0.15,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.2,
+    });
+    const lensFrameMat = new THREE.MeshStandardMaterial({
+      color: 0x10141c,
+      roughness: 0.28,
+      metalness: 0.4,
+    });
+    const lensGlassMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      map: this.emblemTex,
-      gradientMap: ramp,
+      emissive: new THREE.Color(0xdce8f5),
+      emissiveIntensity: 0.28,
+      roughness: 0.08,
+      metalness: 0.1,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
     });
 
     this.root.add(this.bodyPivot);
-    this.root.scale.setScalar(1.32);
+    this.root.scale.setScalar(1.38);
 
-    // Torso
+    // Sculpted Athletic Torso (broad V-taper shoulders & chest, trim waist)
     this.torsoGroup.position.set(0, 1.38, 0);
     this.bodyPivot.add(this.torsoGroup);
 
-    const chest = new THREE.Mesh(
-      new THREE.BoxGeometry(0.92, 0.96, 0.56),
-      [tealMat, tealMat, ivoryMat, tealMat, chestMat, ivoryMat],
+    const torsoGeo = createSculptedProfile(
+      0.88,
+      [
+        [0.0, 0.19],
+        [0.18, 0.2],
+        [0.45, 0.23],
+        [0.74, 0.295],
+        [0.92, 0.27],
+        [1.0, 0.16],
+      ],
+      20,
     );
-    chest.position.set(0, 0.12, 0);
+    const chest = new THREE.Mesh(torsoGeo, torsoMat);
+    chest.scale.set(1.22, 1.0, 0.78);
+    chest.position.set(0, 0.08, 0);
+    chest.rotation.y = Math.PI / 2; // Align front spider emblem to +Z
     chest.castShadow = true;
-    addHullOutline(chest, 1.075, INK_COLOR);
     this.torsoGroup.add(chest);
 
-    // Waist & utility belt
-    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.38, 0.48), tealMat);
-    pelvis.position.set(0, -0.44, 0);
+    // Sculpted Pelvis / Hips
+    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), blueMat);
+    pelvis.scale.set(1.16, 0.85, 0.82);
+    pelvis.position.set(0, -0.36, 0);
     pelvis.castShadow = true;
-    addHullOutline(pelvis, 1.08, INK_COLOR);
     this.torsoGroup.add(pelvis);
 
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.54), goldMat);
-    belt.position.set(0, -0.3, 0);
-    addHullOutline(belt, 1.08, INK_COLOR);
-    this.torsoGroup.add(belt);
+    // Athletic Neck
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.125, 0.2, 12), redMat);
+    neck.position.set(0, 0.57, 0.01);
+    this.torsoGroup.add(neck);
 
-    const buckle = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), coralMat);
-    buckle.position.set(0, -0.3, 0.3);
-    this.torsoGroup.add(buckle);
-
-    // Dorsal wing-pack housing twin grapple spools
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.54, 0.24), goldMat);
-    pack.position.set(0, 0.18, -0.36);
-    addHullOutline(pack, 1.09, INK_COLOR);
-    this.torsoGroup.add(pack);
-
-    // Collar scarf torus
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.11, 7, 16), coralMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.set(0, 0.62, 0);
-    addHullOutline(collar, 1.12, INK_COLOR);
-    this.torsoGroup.add(collar);
-
-    // Head / Aerodynamic Cowl Mask
-    this.headGroup.position.set(0, 0.92, 0.02);
+    // Aerodynamic Sculpted Head & Expressive Lenses (matching reference)
+    this.headGroup.position.set(0, 0.78, 0.03);
     this.torsoGroup.add(this.headGroup);
 
-    const cowl = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), tealMat);
-    cowl.scale.set(0.95, 1.08, 1.06);
-    cowl.castShadow = true;
-    addHullOutline(cowl, 1.1, INK_COLOR);
-    this.headGroup.add(cowl);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.215, 18, 16), maskMat);
+    head.scale.set(0.88, 1.12, 1.02);
+    head.castShadow = true;
+    this.headGroup.add(head);
 
-    // Sculpted ivory faceplate band & glowing amber visor lenses
-    const faceBand = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.26), ivoryMat);
-    faceBand.position.set(0, 0.02, 0.21);
-    this.headGroup.add(faceBand);
+    // Black-rimmed expressive white triangular eye lenses
+    const buildEyeLens = (side: number) => {
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(side * 0.082, 0.03, 0.185);
+      eyeGroup.rotation.y = side * 0.34;
+      eyeGroup.rotation.z = side * -0.26;
 
-    const visorL = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.08, 0.06), visorMat);
-    visorL.position.set(-0.12, 0.04, 0.34);
-    visorL.rotation.z = 0.22;
-    this.headGroup.add(visorL);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.068, 0.03), lensFrameMat);
+      eyeGroup.add(rim);
 
-    const visorR = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.08, 0.06), visorMat);
-    visorR.position.set(0.12, 0.04, 0.34);
-    visorR.rotation.z = -0.22;
-    this.headGroup.add(visorR);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.044, 0.035), lensGlassMat);
+      glass.position.z = 0.004;
+      eyeGroup.add(glass);
 
-    // Swept aerodynamic cowl crest fins
-    const finGeo = new THREE.ConeGeometry(0.08, 0.36, 4);
-    const finL = new THREE.Mesh(finGeo, goldMat);
-    finL.position.set(-0.22, 0.26, -0.06);
-    finL.rotation.set(-0.75, 0, 0.35);
-    this.headGroup.add(finL);
-    const finR = new THREE.Mesh(finGeo, goldMat);
-    finR.position.set(0.22, 0.26, -0.06);
-    finR.rotation.set(-0.75, 0, -0.35);
-    this.headGroup.add(finR);
+      this.headGroup.add(eyeGroup);
+    };
+    buildEyeLens(-1);
+    buildEyeLens(1);
 
-    // Shoulders & Arms
+    // Sculpted Athletic Arms with Red Shoulders/Forearms, Navy Bicep Stripes & White Knuckle Armor
     const buildArm = (
       pivot: THREE.Group,
       forePivot: THREE.Group,
       side: number,
     ): THREE.Mesh => {
-      pivot.position.set(side * 0.62, 0.45, 0);
+      pivot.position.set(side * 0.35, 0.41, 0);
       this.torsoGroup.add(pivot);
 
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), goldMat);
-      addHullOutline(pauldron, 1.12, INK_COLOR);
-      pivot.add(pauldron);
+      const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), redMat);
+      deltoid.scale.set(1.05, 1.12, 1.0);
+      deltoid.castShadow = true;
+      pivot.add(deltoid);
 
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.56, 8), tealMat);
-      upper.position.set(0, -0.3, 0);
-      upper.castShadow = true;
-      addHullOutline(upper, 1.11, INK_COLOR);
-      pivot.add(upper);
+      const bicepGeo = createSculptedProfile(
+        0.44,
+        [
+          [0, 0.078],
+          [0.45, 0.105],
+          [0.85, 0.102],
+          [1, 0.088],
+        ],
+        14,
+      );
+      const upperArm = new THREE.Mesh(bicepGeo, blueMat);
+      upperArm.position.set(0, -0.22, 0);
+      upperArm.castShadow = true;
+      pivot.add(upperArm);
 
-      forePivot.position.set(0, -0.58, 0);
+      // Red outer bicep trim strip
+      const redTrim = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.38, 0.09), redMat);
+      redTrim.position.set(side * 0.075, -0.22, 0);
+      pivot.add(redTrim);
+
+      forePivot.position.set(0, -0.45, 0);
       pivot.add(forePivot);
 
-      const gauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.54, 8), ivoryMat);
-      gauntlet.position.set(0, -0.26, 0);
-      gauntlet.castShadow = true;
-      addHullOutline(gauntlet, 1.11, INK_COLOR);
-      forePivot.add(gauntlet);
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), redMat);
+      forePivot.add(elbow);
 
-      const emitter = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.24), coralMat);
-      emitter.position.set(0, -0.5, 0.04);
-      addHullOutline(emitter, 1.12, INK_COLOR);
-      forePivot.add(emitter);
-      return emitter;
+      const forearmGeo = createSculptedProfile(
+        0.42,
+        [
+          [0, 0.058],
+          [0.55, 0.088],
+          [0.9, 0.082],
+          [1, 0.072],
+        ],
+        14,
+      );
+      const forearm = new THREE.Mesh(forearmGeo, redMat);
+      forearm.position.set(0, -0.21, 0);
+      forearm.castShadow = true;
+      forePivot.add(forearm);
+
+      // White wrist web-shooter cuff + white knuckle guard (Advanced Suit signature)
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.07, 12), whiteArmorMat);
+      cuff.position.set(0, -0.37, 0);
+      forePivot.add(cuff);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), redMat);
+      hand.scale.set(0.85, 1.25, 0.72);
+      hand.position.set(0, -0.46, 0.02);
+      forePivot.add(hand);
+
+      const knucklePlate = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.075, 0.04), whiteArmorMat);
+      knucklePlate.position.set(side * 0.03, -0.44, 0.045);
+      forePivot.add(knucklePlate);
+
+      return hand;
     };
 
     buildArm(this.leftArmPivot, this.leftForearmPivot, -1);
-    this.wristEmitter = buildArm(this.rightArmPivot, this.rightForearmPivot, 1);
+    this.rightHand = buildArm(this.rightArmPivot, this.rightForearmPivot, 1);
 
-    // Legs
+    // Sculpted Athletic Legs (muscular navy quads, sculpted calves, red boots)
     const buildLeg = (pivot: THREE.Group, shinPivot: THREE.Group, side: number) => {
-      pivot.position.set(side * 0.24, -0.58, 0);
+      pivot.position.set(side * 0.16, -0.44, 0);
       this.torsoGroup.add(pivot);
 
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.62, 8), tealMat);
-      thigh.position.set(0, -0.31, 0);
+      const hip = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), blueMat);
+      pivot.add(hip);
+
+      const thighGeo = createSculptedProfile(
+        0.54,
+        [
+          [0, 0.095],
+          [0.45, 0.138],
+          [0.85, 0.145],
+          [1, 0.122],
+        ],
+        14,
+      );
+      const thigh = new THREE.Mesh(thighGeo, blueMat);
+      thigh.position.set(0, -0.27, 0);
       thigh.castShadow = true;
-      addHullOutline(thigh, 1.1, INK_COLOR);
       pivot.add(thigh);
 
-      shinPivot.position.set(0, -0.62, 0);
+      shinPivot.position.set(0, -0.54, 0);
       pivot.add(shinPivot);
 
-      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), coralMat);
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), blueMat);
       shinPivot.add(knee);
 
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.6, 8), ivoryMat);
-      shin.position.set(0, -0.3, 0);
+      const calfGeo = createSculptedProfile(
+        0.52,
+        [
+          [0, 0.068],
+          [0.5, 0.096],
+          [0.8, 0.106],
+          [1, 0.09],
+        ],
+        14,
+      );
+      const shin = new THREE.Mesh(calfGeo, redMat);
+      shin.position.set(0, -0.26, 0);
       shin.castShadow = true;
-      addHullOutline(shin, 1.1, INK_COLOR);
       shinPivot.add(shin);
 
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.44), goldMat);
-      boot.position.set(0, -0.62, 0.08);
+      // Sleek athletic boot + white sole accent
+      const boot = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), redMat);
+      boot.scale.set(0.85, 0.65, 1.85);
+      boot.position.set(0, -0.53, 0.075);
       boot.castShadow = true;
-      addHullOutline(boot, 1.1, INK_COLOR);
       shinPivot.add(boot);
+
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.28), whiteArmorMat);
+      sole.position.set(0, -0.585, 0.075);
+      shinPivot.add(sole);
     };
 
     buildLeg(this.leftLegPivot, this.leftShinPivot, -1);
     buildLeg(this.rightLegPivot, this.rightShinPivot, 1);
 
-    // Twin Flowing Comic Scarf Ribbons (world-space physics trailing behind hero)
-    const segGeo = new THREE.BoxGeometry(0.22, 0.07, 0.56);
-    for (let r = 0; r < 2; r++) {
-      const mat = r === 0 ? coralMat : goldMat;
-      const segments: THREE.Mesh[] = [];
-      const points: THREE.Vector3[] = [];
-      for (let i = 0; i < 6; i++) {
-        const seg = new THREE.Mesh(segGeo, mat);
-        seg.scale.set(1 - i * 0.11, 1, 1);
-        addHullOutline(seg, 1.16, INK_COLOR);
-        seg.raycast = () => {};
-        segments.push(seg);
-        points.push(new THREE.Vector3(0, 2, -i * 0.45));
-      }
-      this.ribbons.push({ segments, points });
-    }
-
-    // Comic Landing Dust/Shockwave Ring
+    // Subtle realistic landing dust pulse ring
     this.landingRingMat = new THREE.MeshBasicMaterial({
-      color: 0xf6f2e8,
+      color: 0xe8edf2,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    this.landingRing = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.0, 20), this.landingRingMat);
+    this.landingRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 24), this.landingRingMat);
     this.landingRing.rotation.x = -Math.PI / 2;
     this.landingRing.visible = false;
   }
 
-  /** Attach trailing world-space ribbons & landing ring to the main scene. */
   attachWorldEffects(scene: THREE.Scene): void {
-    for (const r of this.ribbons) {
-      for (const seg of r.segments) {
-        scene.add(seg);
-      }
-    }
     scene.add(this.landingRing);
   }
 
   removeWorldEffects(): void {
-    for (const r of this.ribbons) {
-      for (const seg of r.segments) {
-        seg.removeFromParent();
-      }
-    }
     this.landingRing.removeFromParent();
   }
 
   triggerLandingFX(pos: THREE.Vector3): void {
     this.landingRingAge = 0;
     this.landingRing.visible = true;
-    this.landingRing.position.set(pos.x, pos.y + 0.3, pos.z);
-    this.landingRing.scale.setScalar(1.2);
+    this.landingRing.position.set(pos.x, pos.y + 0.25, pos.z);
+    this.landingRing.scale.setScalar(1.1);
   }
 
   snapRibbonsToHero(): void {
-    const anchor = new THREE.Vector3();
-    this.torsoGroup.getWorldPosition(anchor);
-    for (let r = 0; r < this.ribbons.length; r++) {
-      const side = r === 0 ? -0.18 : 0.18;
-      for (let i = 0; i < this.ribbons[r].points.length; i++) {
-        this.ribbons[r].points[i].set(anchor.x + side, anchor.y + 0.5, anchor.z - i * 0.45);
-      }
-    }
+    // Kept as a no-op hook for compatibility with GameEngine resets
   }
 
   update(
@@ -373,7 +567,6 @@ export class HeroRig {
     const speed = velocity.length();
     this.root.rotation.y = facingYaw;
 
-    // Reset default target pose values
     let bodyPitch = 0;
     let bodyRoll = 0;
     let torsoY = 1.38;
@@ -383,37 +576,37 @@ export class HeroRig {
     let lArmZ = -0.22;
     let rArmX = 0.15;
     let rArmZ = 0.22;
-    let lForeX = -0.25;
-    let rForeX = -0.25;
+    let lForeX = -0.3;
+    let rForeX = -0.3;
 
-    let lLegX = -0.08;
-    let rLegX = 0.08;
-    let lShinX = 0.15;
-    let rShinX = 0.15;
+    let lLegX = -0.1;
+    let rLegX = 0.1;
+    let lShinX = 0.18;
+    let rShinX = 0.18;
 
     const damp = 1 - Math.exp(-dt * 12);
 
     if (state === 'idle') {
-      const breath = Math.sin(elapsed * 2.8);
-      torsoY = 1.32 + breath * 0.03;
-      bodyPitch = 0.12;
-      lArmX = 0.22 + breath * 0.05;
-      rArmX = -0.1;
-      lArmZ = -0.34;
-      rArmZ = 0.34;
-      lForeX = -0.58;
-      rForeX = -0.65;
-      lLegX = -0.32;
-      rLegX = 0.2;
-      lShinX = 0.42;
-      rShinX = 0.28;
-      headPitch = -0.08;
+      // Iconic perched Spider-Man athletic crouch readiness
+      const breath = Math.sin(elapsed * 2.6);
+      torsoY = 1.24 + breath * 0.025;
+      bodyPitch = 0.22;
+      lArmX = 0.28 + breath * 0.04;
+      rArmX = -0.18;
+      lArmZ = -0.38;
+      rArmZ = 0.36;
+      lForeX = -0.68;
+      rForeX = -0.75;
+      lLegX = -0.46;
+      rLegX = 0.24;
+      lShinX = 0.68;
+      rShinX = 0.38;
+      headPitch = -0.18;
     } else if (state === 'launch') {
-      bodyPitch = 0.55;
+      bodyPitch = 0.56;
       torsoY = 1.5;
-      // Explosive reach upward with right grapple arm
-      rArmX = -2.45;
-      rArmZ = 0.2;
+      rArmX = -2.48;
+      rArmZ = 0.18;
       rForeX = -0.1;
       lArmX = 0.85;
       lArmZ = -0.5;
@@ -424,26 +617,23 @@ export class HeroRig {
       rShinX = 0.35;
       headPitch = -0.45;
     } else if (state === 'swing') {
+      // Mirrors the iconic crouching mid-air swing pose in the PlayStation reference
       const speedNorm = Math.min(1, speed / 48);
-      bodyPitch = 0.35 + speedNorm * 0.35;
-      // Slight banking lean toward lateral velocity
+      bodyPitch = 0.38 + speedNorm * 0.32;
       const rightDirX = Math.cos(facingYaw);
       const rightDirZ = -Math.sin(facingYaw);
       const lat = velocity.x * rightDirX + velocity.z * rightDirZ;
       bodyRoll = THREE.MathUtils.clamp(-lat * 0.015, -0.38, 0.38);
 
-      // Right arm reaches straight along tether toward anchor
       rArmX = -2.55;
-      rArmZ = 0.18;
+      rArmZ = 0.16;
       rForeX = -0.08;
-      // Left arm swept dramatically back
-      lArmX = 0.95;
-      lArmZ = -0.58;
-      lForeX = -0.45;
+      lArmX = 0.98;
+      lArmZ = -0.62;
+      lForeX = -0.48;
 
-      // Dynamic comic knee tuck rising with speed
-      lLegX = -1.1 - speedNorm * 0.32;
-      lShinX = 1.38;
+      lLegX = -1.12 - speedNorm * 0.3;
+      lShinX = 1.42;
       rLegX = -0.35;
       rShinX = 0.72 + Math.sin(elapsed * 8) * 0.08;
       headPitch = -0.32;
@@ -452,7 +642,6 @@ export class HeroRig {
         this.rightWristWorld.set(anchorPoint.x, anchorPoint.y, anchorPoint.z);
       }
     } else if (state === 'flight') {
-      // Stylish acrobatic front flip on release, then heroic dive glide
       this.flipAngle = Math.min(Math.PI * 2, this.flipAngle + dt * 9.5);
       const flipping = this.flipAngle < Math.PI * 1.98;
       if (flipping) {
@@ -478,11 +667,10 @@ export class HeroRig {
       }
       headPitch = -0.5;
     } else if (state === 'land') {
-      // Dramatic 3-point superhero crouch absorbing impact
       const t = Math.min(1, this.stateTime / 0.38);
       const squash = Math.sin(t * Math.PI);
       torsoY = 1.38 - squash * 0.46;
-      bodyPitch = 0.68 * squash + 0.12;
+      bodyPitch = 0.68 * squash + 0.14;
       rArmX = -1.15 * squash;
       rArmZ = 0.35;
       rForeX = -0.2;
@@ -495,7 +683,6 @@ export class HeroRig {
       headPitch = -0.35 * squash;
     }
 
-    // Smoothly blend joints
     this.bodyPivot.rotation.x = THREE.MathUtils.lerp(this.bodyPivot.rotation.x, bodyPitch, damp);
     this.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.bodyPivot.rotation.z, bodyRoll, damp);
     this.torsoGroup.position.y = THREE.MathUtils.lerp(this.torsoGroup.position.y, torsoY, damp);
@@ -514,54 +701,13 @@ export class HeroRig {
     this.rightShinPivot.rotation.x = THREE.MathUtils.lerp(this.rightShinPivot.rotation.x, rShinX, damp);
 
     this.root.updateMatrixWorld(true);
-    this.wristEmitter.getWorldPosition(this.rightWristWorld);
+    this.rightHand.getWorldPosition(this.rightWristWorld);
 
-    // Update trailing world-space comic scarf ribbons
-    const neckAnchor = new THREE.Vector3(0, 0.62, -0.22);
-    this.torsoGroup.localToWorld(neckAnchor);
-
-    for (let r = 0; r < this.ribbons.length; r++) {
-      const ribbon = this.ribbons[r];
-      const side = r === 0 ? -0.18 : 0.18;
-      const rightX = Math.cos(facingYaw) * side;
-      const rightZ = -Math.sin(facingYaw) * side;
-      ribbon.points[0].set(neckAnchor.x + rightX, neckAnchor.y, neckAnchor.z + rightZ);
-
-      for (let i = 1; i < ribbon.points.length; i++) {
-        const prev = ribbon.points[i - 1];
-        const curr = ribbon.points[i];
-        // Wind push behind hero & subtle comic flutter
-        const flutter = Math.sin(elapsed * (7 + speed * 0.12) + i * 1.1 + r * 2.2) * (0.14 + speed * 0.008);
-        const breezeX = -velocity.x * 0.015 + Math.cos(facingYaw) * (flutter + side * 0.25);
-        const breezeZ = -velocity.z * 0.015 - Math.sin(facingYaw) * flutter;
-        curr.x += (breezeX - Math.sin(facingYaw) * 0.45) * dt * 2.4;
-        curr.z += (breezeZ - Math.cos(facingYaw) * 0.45) * dt * 2.4;
-        curr.y += (0.25 - velocity.y * 0.012 + Math.cos(elapsed * 9 + i) * 0.2) * dt;
-
-        // Constrain segment length
-        const diff = curr.clone().sub(prev);
-        const dist = diff.length();
-        const segLen = 0.42;
-        if (dist > 0.001) {
-          curr.copy(prev).add(diff.multiplyScalar(segLen / dist));
-        }
-      }
-
-      for (let i = 0; i < ribbon.segments.length; i++) {
-        const p = ribbon.points[i];
-        const next = ribbon.points[Math.min(ribbon.points.length - 1, i + 1)];
-        const seg = ribbon.segments[i];
-        seg.position.copy(p);
-        seg.lookAt(next);
-      }
-    }
-
-    // Update landing comic shockwave ring
     if (this.landingRingAge < 0.55) {
       this.landingRingAge += dt;
       const k = this.landingRingAge / 0.55;
-      this.landingRing.scale.setScalar(1.2 + k * 5.2);
-      this.landingRingMat.opacity = (1 - k) * 0.85;
+      this.landingRing.scale.setScalar(1.1 + k * 4.8);
+      this.landingRingMat.opacity = (1 - k) * 0.45;
       if (this.landingRingAge >= 0.55) {
         this.landingRing.visible = false;
       }
@@ -570,7 +716,7 @@ export class HeroRig {
 
   dispose(): void {
     this.removeWorldEffects();
-    this.emblemTex.dispose();
+    this.suitTextures.dispose();
     this.landingRing.geometry.dispose();
     this.landingRingMat.dispose();
   }
